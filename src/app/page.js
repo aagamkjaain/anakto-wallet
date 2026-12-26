@@ -12,7 +12,8 @@ import {
   LogOut, 
   Wallet,
   Globe,
-  AlertTriangle
+  AlertTriangle,
+  ShieldCheck
 } from 'lucide-react';
 
 // Import Tab Components
@@ -21,6 +22,7 @@ import SendTab from '@/components/SendTab';
 import ReceiveTab from '@/components/ReceiveTab';
 import LimitsTab from '@/components/LimitsTab';
 import BeneficiaryTab from '@/components/BeneficiaryTab';
+import SecurityTab from '@/components/SecurityTab';
 import AboutTab from '@/components/AboutTab';
 
 export default function Home() {
@@ -42,6 +44,7 @@ export default function Home() {
     { id: 'receive', label: 'Receive', icon: ArrowDownLeft },
     { id: 'setlimit', label: 'Set Limit', icon: Sliders },
     { id: 'beneficiary', label: 'Beneficiary', icon: Users },
+    { id: 'security', label: 'Security', icon: ShieldCheck },
   ];
 
   const handleLogout = () => {
@@ -248,6 +251,7 @@ export default function Home() {
               {activeTab === 'receive' && 'Receive Assets'}
               {activeTab === 'setlimit' && 'Spending limits'}
               {activeTab === 'beneficiary' && 'Nominees & Switch Settings'}
+              {activeTab === 'security' && 'Security Dashboard'}
               {activeTab === 'aboutus' && 'About the Creators'}
             </h2>
           </div>
@@ -335,6 +339,7 @@ export default function Home() {
           {activeTab === 'receive' && <ReceiveTab />}
           {activeTab === 'setlimit' && <LimitsTab />}
           {activeTab === 'beneficiary' && <BeneficiaryTab />}
+          {activeTab === 'security' && <SecurityTab />}
           {activeTab === 'aboutus' && <AboutTab />}
         </div>
       </main>

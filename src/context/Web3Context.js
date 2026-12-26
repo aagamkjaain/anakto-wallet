@@ -230,8 +230,11 @@ export function Web3Provider({ children }) {
   // Contract state
   const [nominees, setNominees] = useState([]);
   const [inactivityPeriod, setInactivityPeriod] = useState(0);
+  const [gracePeriod, setGracePeriod] = useState(0);
   const [lastActivity, setLastActivity] = useState(0);
   const [contractOwner, setContractOwner] = useState("");
+  const [inheritanceState, setInheritanceState] = useState(null);
+  const [isPaused, setIsPaused] = useState(false);
 
   // Transaction history state
   const [transactions, setTransactions] = useState([]);
@@ -256,8 +259,11 @@ export function Web3Provider({ children }) {
     setContractInstance(null);
     setNominees([]);
     setInactivityPeriod(0);
+    setGracePeriod(0);
     setLastActivity(0);
     setContractOwner("");
+    setInheritanceState(null);
+    setIsPaused(false);
     setTransactions([]);
     setTxWarning("");
     setLimits({ lowerLimit: null, upperLimit: null });
@@ -383,6 +389,27 @@ export function Web3Provider({ children }) {
 
           const nomList = await activeContract.methods.getNominees().call();
           setNominees(nomList);
+
+          try {
+            const grace = await activeContract.methods.getGracePeriod().call();
+            setGracePeriod(Number(grace));
+          } catch {
+            setGracePeriod(0);
+          }
+
+          try {
+            const stateVal = await activeContract.methods.getInheritanceState().call();
+            setInheritanceState(Number(stateVal));
+          } catch {
+            setInheritanceState(null);
+          }
+
+          try {
+            const pausedVal = await activeContract.methods.paused().call();
+            setIsPaused(Boolean(pausedVal));
+          } catch {
+            setIsPaused(false);
+          }
         } catch (contractErr) {
           console.error("Error reading from contract. Is it deployed on this chain?", contractErr);
         }
@@ -716,8 +743,11 @@ export function Web3Provider({ children }) {
       loading,
       nominees,
       inactivityPeriod,
+      gracePeriod,
       lastActivity,
       contractOwner,
+      inheritanceState,
+      isPaused,
       limits,
       transactions,
       txLoading,
