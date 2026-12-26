@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
 import { Sliders, Shield } from 'lucide-react';
 import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
+import StatusAlert from '@/components/StatusAlert';
 
 export default function LimitsTab() {
   const { account, limits, setLimitsInDb, loading } = useWeb3();
@@ -114,13 +115,14 @@ export default function LimitsTab() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="responsive-grid-2">
             {/* LOWER LIMIT INPUT */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>
+              <label htmlFor="lower-limit-input" style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>
                 Lower Limit (ETH)
               </label>
               <input
+                id="lower-limit-input"
                 type="number"
                 step="0.001"
                 min="0"
@@ -134,10 +136,11 @@ export default function LimitsTab() {
 
             {/* UPPER LIMIT INPUT */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>
+              <label htmlFor="upper-limit-input" style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>
                 Upper Limit (ETH)
               </label>
               <input
+                id="upper-limit-input"
                 type="number"
                 step="0.001"
                 min="0"
@@ -152,16 +155,10 @@ export default function LimitsTab() {
 
           {/* STATUS LOG */}
           {status && (
-            <div style={{
-              padding: '1rem',
-              borderRadius: '12px',
-              background: status.includes("successfully") ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.05)',
-              border: `1px solid ${status.includes("successfully") ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.15)'}`,
-              fontSize: '14px',
-              color: status.includes("successfully") ? 'var(--color-success)' : 'white'
-            }}>
-              {status}
-            </div>
+            <StatusAlert
+              variant={status.includes("successfully") ? "success" : "error"}
+              message={status}
+            />
           )}
 
           {/* SUBMIT BUTTON */}
