@@ -2,38 +2,57 @@
 
 import React, { useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
-import { Send, ArrowUpRight, ShieldCheck, HelpCircle } from 'lucide-react';
+import { Send, ArrowUpRight, ShieldCheck, HelpCircle, AlertTriangle } from 'lucide-react';
+import Web3 from 'web3';
+import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
 
 export default function SendTab() {
-  const { account, sendEth, contractAddress, loading } = useWeb3();
+  const { account, sendEth, contractAddress, limits, loading } = useWeb3();
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [sendMode, setSendMode] = useState("direct"); // 'direct' or 'contract'
+  const [confirmAboveLower, setConfirmAboveLower] = useState(false);
   const [status, setStatus] = useState("");
   const [txHash, setTxHash] = useState("");
 
   if (!account) {
-    return (
-      <div className="glass-panel text-center" style={{ padding: '3rem 2rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '16px', color: 'var(--color-text-secondary)' }}>
-          Please connect your MetaMask wallet to perform transactions.
-        </p>
-      </div>
-    );
+    return <WalletRequiredPrompt message="Please connect your MetaMask wallet to perform transactions." />;
   }
+
+  const parsedAmount = parseFloat(amount);
+  const hasUpperLimit = limits?.upperLimit !== null && limits?.upperLimit !== undefined;
+  const hasLowerLimit = limits?.lowerLimit !== null && limits?.lowerLimit !== undefined;
+  const exceedsUpper = !isNaN(parsedAmount) && hasUpperLimit && parsedAmount > limits.upperLimit;
+  const exceedsLower = !isNaN(parsedAmount) && hasLowerLimit && parsedAmount > limits.lowerLimit && !exceedsUpper;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setStatus("");
     setTxHash("");
 
-    if (!amount || parseFloat(amount) <= 0) {
+    if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
       setStatus("Please enter a valid positive ETH amount.");
       return;
     }
 
-    if (sendMode === "direct" && (!recipient || recipient.trim() === "")) {
-      setStatus("Please enter a recipient address.");
+    if (sendMode === "direct") {
+      if (!recipient || recipient.trim() === "") {
+        setStatus("Please enter a recipient address.");
+        return;
+      }
+      if (!Web3.utils.isAddress(recipient.trim())) {
+        setStatus("Please enter a valid Ethereum recipient address.");
+        return;
+      }
+    }
+
+    if (exceedsUpper) {
+      setStatus(`Transaction blocked: ${parsedAmount} ETH exceeds your configured upper spending limit (${limits.upperLimit} ETH).`);
+      return;
+    }
+
+    if (exceedsLower && !confirmAboveLower) {
+      setStatus(`Please acknowledge that ${parsedAmount} ETH exceeds your lower spending limit (${limits.lowerLimit} ETH).`);
       return;
     }
 
@@ -50,6 +69,7 @@ export default function SendTab() {
       setTxHash(tx.transactionHash || tx.hash);
       setAmount("");
       setRecipient("");
+      setConfirmAboveLower(false);
     } catch (err) {
       console.error(err);
       setStatus("Transaction failed: " + err.message);
@@ -162,8 +182,13 @@ export default function SendTab() {
 
         {/* AMOUNT INPUT */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)' }}>
-            Amount (ETH)
+          <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--color-text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Amount (ETH)</span>
+            {(hasLowerLimit || hasUpperLimit) && (
+              <span style={{ fontSize: '12px', fontWeight: '500', color: 'var(--color-text-muted)' }}>
+                Limits: {hasLowerLimit ? `${limits.lowerLimit}` : '—'} / {hasUpperLimit ? `${limits.upperLimit}` : '—'} ETH
+              </span>
+            )}
           </label>
           <input
             type="number"
@@ -171,11 +196,56 @@ export default function SendTab() {
             min="0"
             placeholder="0.00"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => { setAmount(e.target.value); setConfirmAboveLower(false); }}
             className="input-field"
             disabled={loading}
           />
         </div>
+
+        {/* SPENDING LIMIT WARNINGS */}
+        {exceedsUpper && (
+          <div style={{
+            padding: '0.9rem 1rem',
+            borderRadius: '12px',
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: 'var(--color-danger)',
+            fontSize: '13px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px'
+          }}>
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+            <span>Exceeds your upper spending limit of {limits.upperLimit} ETH. Update limits in the Set Limit tab to proceed.</span>
+          </div>
+        )}
+
+        {exceedsLower && (
+          <div style={{
+            padding: '0.9rem 1rem',
+            borderRadius: '12px',
+            background: 'rgba(245, 158, 11, 0.1)',
+            border: '1px solid rgba(245, 158, 11, 0.25)',
+            color: '#fbbf24',
+            fontSize: '13px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <span>Amount exceeds your lower spending limit ({limits.lowerLimit} ETH).</span>
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'white' }}>
+              <input
+                type="checkbox"
+                checked={confirmAboveLower}
+                onChange={(e) => setConfirmAboveLower(e.target.checked)}
+              />
+              <span>I acknowledge and confirm this transaction</span>
+            </label>
+          </div>
+        )}
 
         {/* STATUS MESSAGE */}
         {status && (

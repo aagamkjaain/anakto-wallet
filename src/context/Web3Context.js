@@ -5,7 +5,9 @@ import Web3 from 'web3';
 
 const Web3Context = createContext();
 
-const contractAddress = "0xDA0bab807633f07f013f94DD0E6A4F96F8742B53";
+const contractAddress =
+  process.env.NEXT_PUBLIC_CONTRACT_ADDRESS ||
+  "0xDA0bab807633f07f013f94DD0E6A4F96F8742B53";
 const contractABI = [
   {
     inputs: [],
@@ -45,6 +47,19 @@ const contractABI = [
     type: "event",
   },
   {
+    anonymous: false,
+    inputs: [
+      {
+        indexed: false,
+        internalType: "address[]",
+        name: "nominees",
+        type: "address[]",
+      },
+    ],
+    name: "NomineesUpdated",
+    type: "event",
+  },
+  {
     inputs: [
       { internalType: "address[]", name: "_nominees", type: "address[]" },
       {
@@ -63,6 +78,27 @@ const contractABI = [
     name: "updateActivity",
     outputs: [],
     stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "uint256", name: "amount", type: "uint256" }],
+    name: "withdraw",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "checkAndTransfer",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "address", name: "", type: "address" }],
+    name: "isNominee",
+    outputs: [{ internalType: "bool", name: "", type: "bool" }],
+    stateMutability: "view",
     type: "function",
   },
   {
@@ -326,6 +362,41 @@ export function Web3Provider({ children }) {
     }
   };
 
+  // Trigger inheritance payout when inactivity period has elapsed
+  const claimInheritanceOnChain = async () => {
+    if (!contractInstance || !account) {
+      throw new Error("Wallet not connected");
+    }
+    setLoading(true);
+    try {
+      const result = await contractInstance.methods
+        .checkAndTransfer()
+        .send({ from: account });
+      await refreshData(web3Instance, account, contractInstance);
+      return result;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Withdraw ETH from contract (owner only)
+  const withdrawFromContract = async (amountEth) => {
+    if (!contractInstance || !web3Instance || !account) {
+      throw new Error("Wallet not connected");
+    }
+    setLoading(true);
+    try {
+      const amountWei = web3Instance.utils.toWei(amountEth.toString(), 'ether');
+      const result = await contractInstance.methods
+        .withdraw(amountWei)
+        .send({ from: account });
+      await refreshData(web3Instance, account, contractInstance);
+      return result;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Set limits in database
   const setLimitsInDb = async (lower, upper) => {
     if (!account) {
@@ -358,12 +429,16 @@ export function Web3Provider({ children }) {
     if (!web3Instance || !account) {
       throw new Error("Wallet not connected");
     }
+    const target = toContract ? contractAddress : toAddress;
+    if (!web3Instance.utils.isAddress(target)) {
+      throw new Error("Invalid recipient Ethereum address");
+    }
     setLoading(true);
     try {
       const amountWei = web3Instance.utils.toWei(amountEth.toString(), 'ether');
       const txConfig = {
         from: account,
-        to: toContract ? contractAddress : toAddress,
+        to: target,
         value: amountWei
       };
       const tx = await web3Instance.eth.sendTransaction(txConfig);
@@ -394,6 +469,8 @@ export function Web3Provider({ children }) {
       refreshData: () => refreshData(web3Instance, account, contractInstance),
       setNomineesOnChain,
       updateActivityOnChain,
+      claimInheritanceOnChain,
+      withdrawFromContract,
       setLimitsInDb,
       sendEth
     }}>

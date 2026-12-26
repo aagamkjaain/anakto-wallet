@@ -1,50 +1,35 @@
 import { NextResponse } from 'next/server';
-import sqlite3 from 'sqlite3';
-import path from 'path';
-
-// Get absolute path of wallet.db in workspace root
-const dbPath = path.resolve(process.cwd(), 'wallet.db');
+import { isValidEthAddress, upsertLimits } from '@/lib/db';
 
 export async function POST(req) {
   try {
-    const { address, lowerLimit, upperLimit } = await req.json();
+    const body = await req.json();
+    const { address, lowerLimit, upperLimit } = body ?? {};
 
     if (!address) {
       return NextResponse.json({ error: 'Address is required' }, { status: 400 });
     }
 
-    // Connect to database
-    const db = new sqlite3.Database(dbPath);
+    if (!isValidEthAddress(address)) {
+      return NextResponse.json({ error: 'Invalid Ethereum address format' }, { status: 400 });
+    }
 
-    // Wrap sqlite operations in Promises
-    await new Promise((resolve, reject) => {
-      db.serialize(() => {
-        // Create table if it doesn't exist
-        db.run(
-          `CREATE TABLE IF NOT EXISTS limits (
-            address TEXT PRIMARY KEY,
-            lower_limit REAL,
-            upper_limit REAL
-          )`,
-          (err) => {
-            if (err) reject(err);
-          }
-        );
+    const lower = Number(lowerLimit);
+    const upper = Number(upperLimit);
 
-        // Insert or update limits
-        db.run(
-          `INSERT OR REPLACE INTO limits (address, lower_limit, upper_limit) VALUES (?, ?, ?)`,
-          [address.toLowerCase(), lowerLimit, upperLimit],
-          (err) => {
-            if (err) reject(err);
-            else resolve();
-          }
-        );
-      });
-    });
+    if (!Number.isFinite(lower) || !Number.isFinite(upper)) {
+      return NextResponse.json({ error: 'Lower and upper limits must be valid numbers' }, { status: 400 });
+    }
 
-    db.close();
+    if (lower < 0 || upper < 0) {
+      return NextResponse.json({ error: 'Limits must be non-negative' }, { status: 400 });
+    }
 
+    if (lower >= upper) {
+      return NextResponse.json({ error: 'Lower limit must be strictly less than upper limit' }, { status: 400 });
+    }
+
+    await upsertLimits(address, lower, upper);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Database error in setlimits:', error);

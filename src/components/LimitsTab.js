@@ -1,33 +1,33 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
-import { Sliders, Shield, Info } from 'lucide-react';
+import { Sliders, Shield } from 'lucide-react';
+import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
 
 export default function LimitsTab() {
   const { account, limits, setLimitsInDb, loading } = useWeb3();
-  const [lowerLimit, setLowerLimit] = useState("");
-  const [upperLimit, setUpperLimit] = useState("");
+  const [lowerLimit, setLowerLimit] = useState(
+    limits.lowerLimit !== null ? limits.lowerLimit.toString() : ""
+  );
+  const [upperLimit, setUpperLimit] = useState(
+    limits.upperLimit !== null ? limits.upperLimit.toString() : ""
+  );
   const [status, setStatus] = useState("");
+  const [syncedLimits, setSyncedLimits] = useState(limits);
 
-  // Sync inputs with state on mount/change
-  useEffect(() => {
+  if (limits !== syncedLimits) {
+    setSyncedLimits(limits);
     if (limits.lowerLimit !== null) {
       setLowerLimit(limits.lowerLimit.toString());
     }
     if (limits.upperLimit !== null) {
       setUpperLimit(limits.upperLimit.toString());
     }
-  }, [limits]);
+  }
 
   if (!account) {
-    return (
-      <div className="glass-panel text-center" style={{ padding: '3rem 2rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '16px', color: 'var(--color-text-secondary)' }}>
-          Please connect your MetaMask wallet to view and manage spending limits.
-        </p>
-      </div>
-    );
+    return <WalletRequiredPrompt message="Please connect your MetaMask wallet to view and manage spending limits." />;
   }
 
   const handleSubmit = async (e) => {
