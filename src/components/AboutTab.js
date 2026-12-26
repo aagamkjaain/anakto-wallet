@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Code, User, Award } from 'lucide-react';
+import { Code } from 'lucide-react';
 
 const SocialLink = ({ platform, href }) => {
   const renderIcon = () => {
@@ -71,16 +71,6 @@ const SocialLink = ({ platform, href }) => {
 };
 
 export default function AboutTab() {
-  const teamLead = {
-    name: "Kartik",
-    role: "Team Lead & Lead Smart Contract Architect",
-    image: "/images/kartik.jpg",
-    bio: "Focuses on blockchain infrastructure, zkSync account abstraction protocols, and secure smart contract compilation.",
-    github: "#",
-    linkedin: "#",
-    instagram: "#"
-  };
-
   const coreTeam = [
     {
       name: "Lallu",
@@ -117,79 +107,11 @@ export default function AboutTab() {
       github: "#",
       linkedin: "#",
       instagram: "#"
-    },
-    {
-      name: "Pranav",
-      role: "QA Tester",
-      image: "/images/pranav.jpg",
-      bio: "Runs automated network simulators, logs client error states, and verifies MetaMask provider logic.",
-      github: "#",
-      linkedin: "#",
-      instagram: "#"
-    },
-    {
-      name: "Sush",
-      role: "Product Designer",
-      image: "/images/sush.jpg",
-      bio: "Engineers overall UX user flows, visual asset frames, and designs brand style assets.",
-      github: "#",
-      linkedin: "#",
-      instagram: "#"
     }
   ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
-      
-      {/* TEAM LEAD SECTION */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <h3 style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--color-primary)', letterSpacing: '0.15em', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Award size={16} /> Project Director
-        </h3>
-        
-        <div className="glass-panel" style={{
-          maxWidth: '480px',
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-          padding: '3rem 2rem'
-        }}>
-          {/* PROFILE IMAGE */}
-          <div style={{
-            position: 'relative',
-            width: '140px',
-            height: '140px',
-            borderRadius: '50%',
-            overflow: 'hidden',
-            border: '4px solid rgba(168, 85, 247, 0.4)',
-            boxShadow: '0 8px 25px rgba(168, 85, 247, 0.3)',
-            marginBottom: '1.5rem'
-          }}>
-            <img 
-              src={teamLead.image} 
-              alt={teamLead.name}
-              onError={(e) => { e.target.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=250&auto=format&fit=crop"; }}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
-          </div>
-          
-          <h4 style={{ fontSize: '1.5rem', fontWeight: '700', margin: '0 0 4px 0', fontFamily: 'var(--font-sans)' }}>{teamLead.name}</h4>
-          <span style={{ fontSize: '13px', color: 'var(--color-primary)', fontWeight: '600', letterSpacing: '0.05em', display: 'block', marginBottom: '1rem' }}>
-            {teamLead.role}
-          </span>
-          <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: '1.5', marginBottom: '1.5rem' }}>
-            {teamLead.bio}
-          </p>
-
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <SocialLink platform="github" href={teamLead.github} />
-            <SocialLink platform="linkedin" href={teamLead.linkedin} />
-            <SocialLink platform="instagram" href={teamLead.instagram} />
-          </div>
-        </div>
-      </div>
 
       {/* CORE TEAM SECTION */}
       <div>
