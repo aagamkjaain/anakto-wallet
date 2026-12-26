@@ -38,6 +38,11 @@ env
 wallet.db
 wallet.db-*
 
+# hardhat
+/cache
+/artifacts
+/coverage.json
+
 # vercel
 .vercel
 

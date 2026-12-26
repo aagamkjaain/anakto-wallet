@@ -18,7 +18,10 @@
     "web3": "^4.16.0"
   },
   "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.10"
+    "eslint-config-next": "16.2.10",
+    "hardhat": "^2.30.0",
+    "solidity-coverage": "^0.8.17"
   }
 }
