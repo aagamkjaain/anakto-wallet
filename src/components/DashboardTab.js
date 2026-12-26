@@ -23,15 +23,13 @@ export default function DashboardTab() {
   const [percentLeft, setPercentLeft] = useState(100);
   const [isTriggered, setIsTriggered] = useState(false);
 
+  const isConfigured = Boolean(lastActivity && inactivityPeriod);
+
   // Update timer remaining
   useEffect(() => {
-    if (!lastActivity || !inactivityPeriod) {
-      setTimeLeftStr("N/A (Contract not configured)");
-      setPercentLeft(100);
-      return;
-    }
+    if (!isConfigured) return;
 
-    const interval = setInterval(() => {
+    const updateTimer = () => {
       const nowSeconds = Math.floor(Date.now() / 1000);
       const triggerTime = lastActivity + inactivityPeriod;
       const secondsLeft = triggerTime - nowSeconds;
@@ -52,10 +50,19 @@ export default function DashboardTab() {
         const pct = Math.max(0, Math.min(100, (secondsLeft / inactivityPeriod) * 100));
         setPercentLeft(pct);
       }
-    }, 1000);
+    };
 
-    return () => clearInterval(interval);
-  }, [lastActivity, inactivityPeriod]);
+    const initialTimer = setTimeout(updateTimer, 0);
+    const interval = setInterval(updateTimer, 1000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [isConfigured, lastActivity, inactivityPeriod]);
+
+  const displayTimeLeft = isConfigured ? timeLeftStr : "N/A (Contract not configured)";
+  const displayPercentLeft = isConfigured ? percentLeft : 100;
 
   const handlePing = async () => {
     try {
@@ -101,7 +108,7 @@ export default function DashboardTab() {
           <Compass size={64} style={{ color: 'var(--color-primary)', marginBottom: '1.5rem' }} />
           <h2 style={{ fontSize: '2rem', marginBottom: '1rem' }}>CONNECT YOUR WALLET</h2>
           <p style={{ color: 'var(--color-text-secondary)', maxWidth: '500px', marginBottom: '2.5rem' }}>
-            Connect your MetaMask wallet to view your balances, manage spending limits, configure your inheritance beneficiaries, and check the Dead Man's Switch activity status.
+            Connect your MetaMask wallet to view your balances, manage spending limits, configure your inheritance beneficiaries, and check the Dead Man&apos;s Switch activity status.
           </p>
           <button className="btn-primary" onClick={connectWallet}>
             Connect MetaMask
@@ -192,7 +199,7 @@ export default function DashboardTab() {
               <div>
                 <h3 style={{ fontSize: '1.4rem', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <Clock size={22} color="var(--color-primary)" />
-                  Dead Man's Switch Timer
+                  Dead Man&apos;s Switch Timer
                 </h3>
                 <p style={{ color: 'var(--color-text-secondary)' }}>
                   Keeps check of your account activity. If no transactions are detected for the configured period, beneficiaries can claim contract funds.
@@ -221,7 +228,7 @@ export default function DashboardTab() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '500' }}>
                   <span style={{ color: 'var(--color-text-secondary)' }}>Time remaining until switch trigger:</span>
-                  <span style={{ color: isTriggered ? 'var(--color-danger)' : 'white', fontFamily: 'monospace', fontWeight: '700', fontSize: '16px' }}>{timeLeftStr}</span>
+                  <span style={{ color: isTriggered ? 'var(--color-danger)' : 'white', fontFamily: 'monospace', fontWeight: '700', fontSize: '16px' }}>{displayTimeLeft}</span>
                 </div>
                 
                 {/* PROGRESS CONTAINER */}
@@ -236,10 +243,10 @@ export default function DashboardTab() {
                 }}>
                   <div style={{
                     height: '100%',
-                    width: `${percentLeft}%`,
-                    background: percentLeft < 20 
+                    width: `${displayPercentLeft}%`,
+                    background: displayPercentLeft < 20 
                       ? 'linear-gradient(90deg, #ef4444, #f43f5e)' 
-                      : percentLeft < 50
+                      : displayPercentLeft < 50
                         ? 'linear-gradient(90deg, #f59e0b, #eab308)'
                         : 'linear-gradient(90deg, var(--color-primary), var(--color-secondary))',
                     borderRadius: '10px',

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
 import { Users, Hourglass, Trash2, Plus, RefreshCw, Heart } from 'lucide-react';
 import Web3 from 'web3';
@@ -15,25 +15,26 @@ export default function BeneficiaryTab() {
     loading 
   } = useWeb3();
 
-  const [nomineeInputs, setNomineeInputs] = useState([""]);
-  const [inactivityMonths, setInactivityMonths] = useState(6);
+  const [nomineeInputs, setNomineeInputs] = useState(
+    currentNominees && currentNominees.length > 0 ? currentNominees : [""]
+  );
+  const [inactivityMonths, setInactivityMonths] = useState(
+    currentPeriod ? parseFloat((currentPeriod / (30 * 24 * 3600)).toFixed(2)) : 6
+  );
   const [status, setStatus] = useState("");
+  const [syncedNominees, setSyncedNominees] = useState(currentNominees);
+  const [syncedPeriod, setSyncedPeriod] = useState(currentPeriod);
 
-  // Sync inputs with smart contract configuration on mount/change
-  useEffect(() => {
-    if (currentNominees && currentNominees.length > 0) {
-      setNomineeInputs(currentNominees);
-    } else {
-      setNomineeInputs([""]);
-    }
-
+  if (currentNominees !== syncedNominees) {
+    setSyncedNominees(currentNominees);
+    setNomineeInputs(currentNominees && currentNominees.length > 0 ? currentNominees : [""]);
+  }
+  if (currentPeriod !== syncedPeriod) {
+    setSyncedPeriod(currentPeriod);
     if (currentPeriod) {
-      // Convert seconds to months
-      const months = currentPeriod / (30 * 24 * 3600);
-      // Keep two decimal places or round nicely
-      setInactivityMonths(parseFloat(months.toFixed(2)));
+      setInactivityMonths(parseFloat((currentPeriod / (30 * 24 * 3600)).toFixed(2)));
     }
-  }, [currentNominees, currentPeriod]);
+  }
 
   if (!account) {
     return <WalletRequiredPrompt message="Please connect your MetaMask wallet to configure beneficiaries." />;
