@@ -2,16 +2,28 @@
 
 import React, { useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
-import { Send, ArrowUpRight, ShieldCheck, HelpCircle, AlertTriangle } from 'lucide-react';
+import { Send, ArrowUpRight, ShieldCheck, HelpCircle, AlertTriangle, ExternalLink } from 'lucide-react';
 import Web3 from 'web3';
 import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
+import { getExplorerTxUrl } from '@/lib/networks';
 
 export default function SendTab() {
-  const { account, sendEth, contractAddress, limits, loading } = useWeb3();
+  const {
+    account,
+    chainId,
+    network,
+    nativeSymbol,
+    sendEth,
+    estimateTransferGas,
+    contractAddress,
+    limits,
+    loading
+  } = useWeb3();
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [sendMode, setSendMode] = useState("direct"); // 'direct' or 'contract'
   const [confirmAboveLower, setConfirmAboveLower] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [status, setStatus] = useState("");
   const [txHash, setTxHash] = useState("");
 
@@ -25,36 +37,64 @@ export default function SendTab() {
   const exceedsUpper = !isNaN(parsedAmount) && hasUpperLimit && parsedAmount > limits.upperLimit;
   const exceedsLower = !isNaN(parsedAmount) && hasLowerLimit && parsedAmount > limits.lowerLimit && !exceedsUpper;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setStatus("");
-    setTxHash("");
-
+  const validateInputs = () => {
     if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-      setStatus("Please enter a valid positive ETH amount.");
-      return;
+      setStatus(`Please enter a valid positive ${nativeSymbol} amount.`);
+      return false;
     }
 
     if (sendMode === "direct") {
       if (!recipient || recipient.trim() === "") {
         setStatus("Please enter a recipient address.");
-        return;
+        return false;
       }
       if (!Web3.utils.isAddress(recipient.trim())) {
         setStatus("Please enter a valid Ethereum recipient address.");
-        return;
+        return false;
       }
     }
 
     if (exceedsUpper) {
-      setStatus(`Transaction blocked: ${parsedAmount} ETH exceeds your configured upper spending limit (${limits.upperLimit} ETH).`);
-      return;
+      setStatus(`Transaction blocked: ${parsedAmount} ${nativeSymbol} exceeds your configured upper spending limit (${limits.upperLimit} ${nativeSymbol}).`);
+      return false;
     }
 
     if (exceedsLower && !confirmAboveLower) {
-      setStatus(`Please acknowledge that ${parsedAmount} ETH exceeds your lower spending limit (${limits.lowerLimit} ETH).`);
-      return;
+      setStatus(`Please acknowledge that ${parsedAmount} ${nativeSymbol} exceeds your lower spending limit (${limits.lowerLimit} ${nativeSymbol}).`);
+      return false;
     }
+    return true;
+  };
+
+  const handlePreview = async (e) => {
+    e.preventDefault();
+    setStatus("");
+    setTxHash("");
+    if (!validateInputs()) return;
+
+    try {
+      setStatus("Estimating gas fee...");
+      const target = sendMode === "contract" ? contractAddress : recipient.trim();
+      const gasEstimate = await estimateTransferGas(target, amount, sendMode === "contract");
+      const totalEstimated = (parsedAmount + parseFloat(gasEstimate.estimatedFeeEth)).toFixed(6);
+      setPreview({
+        target,
+        amount: parsedAmount.toString(),
+        gasLimit: gasEstimate.gasLimit,
+        estimatedFeeEth: gasEstimate.estimatedFeeEth,
+        totalEstimated,
+      });
+      setStatus("");
+    } catch (err) {
+      setPreview(null);
+      setStatus("Unable to preview transaction: " + err.message);
+    }
+  };
+
+  const handleConfirmSend = async () => {
+    setStatus("");
+    setTxHash("");
+    if (!validateInputs()) return;
 
     try {
       setStatus("Requesting transaction approval in MetaMask...");
@@ -70,6 +110,7 @@ export default function SendTab() {
       setAmount("");
       setRecipient("");
       setConfirmAboveLower(false);
+      setPreview(null);
     } catch (err) {
       console.error(err);
       setStatus("Transaction failed: " + err.message);
@@ -146,7 +187,7 @@ export default function SendTab() {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+      <form onSubmit={handlePreview} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         
         {/* RECIPIENT INPUT */}
         {sendMode === "direct" && (
@@ -260,21 +301,86 @@ export default function SendTab() {
             {status}
             {txHash && (
               <div style={{ marginTop: '8px', fontSize: '12px', fontFamily: 'monospace', wordBreak: 'break-all', color: 'var(--color-text-secondary)' }}>
-                Tx Hash: {txHash}
+                Tx Hash: {txHash}{' '}
+                <a
+                  href={getExplorerTxUrl(chainId, txHash)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--color-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}
+                >
+                  Explorer <ExternalLink size={12} />
+                </a>
               </div>
             )}
           </div>
         )}
 
-        {/* ACTION BUTTON */}
-        <button
-          type="submit"
-          className="btn-primary"
-          disabled={loading}
-          style={{ justifyContent: 'center', marginTop: '1rem' }}
-        >
-          {loading ? "Approving..." : sendMode === "direct" ? "Send ETH" : "Deposit ETH"}
-        </button>
+        {/* TRANSACTION PREVIEW */}
+        {preview && (
+          <div style={{
+            padding: '1.2rem',
+            borderRadius: '14px',
+            background: 'rgba(168, 85, 247, 0.08)',
+            border: '1px solid rgba(168, 85, 247, 0.25)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            fontSize: '13px'
+          }}>
+            <div style={{ fontWeight: '700', color: 'white', marginBottom: '4px' }}>Transaction Preview ({network})</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+              <span style={{ color: 'var(--color-text-secondary)' }}>Recipient:</span>
+              <span style={{ fontFamily: 'monospace', color: 'white' }}>
+                {preview.target.substring(0, 10)}...{preview.target.substring(preview.target.length - 8)}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--color-text-secondary)' }}>Amount:</span>
+              <span style={{ color: 'white', fontWeight: '600' }}>{preview.amount} {nativeSymbol}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--color-text-secondary)' }}>Estimated Gas ({preview.gasLimit} units):</span>
+              <span style={{ color: 'white' }}>{preview.estimatedFeeEth} {nativeSymbol}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '8px', marginTop: '4px' }}>
+              <span style={{ color: 'var(--color-text-secondary)' }}>Estimated Total:</span>
+              <span style={{ color: 'var(--color-secondary)', fontWeight: '700' }}>{preview.totalEstimated} {nativeSymbol}</span>
+            </div>
+          </div>
+        )}
+
+        {/* ACTION BUTTONS */}
+        {preview ? (
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setPreview(null)}
+              disabled={loading}
+              style={{ flex: 1, justifyContent: 'center' }}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleConfirmSend}
+              disabled={loading}
+              style={{ flex: 2, justifyContent: 'center' }}
+            >
+              {loading ? "Approving..." : sendMode === "direct" ? `Confirm & Send ${nativeSymbol}` : `Confirm & Deposit ${nativeSymbol}`}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+            style={{ justifyContent: 'center', marginTop: '1rem' }}
+          >
+            {loading ? "Estimating..." : "Preview Transaction"}
+          </button>
+        )}
       </form>
     </div>
   );

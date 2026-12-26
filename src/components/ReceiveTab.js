@@ -5,25 +5,10 @@ import { useWeb3 } from '@/context/Web3Context';
 import { QRCodeSVG } from 'qrcode.react';
 import { Copy, Check, ExternalLink, QrCode } from 'lucide-react';
 import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
-
-function getExplorerInfo(network) {
-  if (network === 'Sepolia Testnet') {
-    return { name: 'Sepolia Etherscan', baseUrl: 'https://sepolia.etherscan.io' };
-  }
-  if (network === 'Goerli Testnet') {
-    return { name: 'Goerli Etherscan', baseUrl: 'https://goerli.etherscan.io' };
-  }
-  if (network === 'zkSync Era Mainnet') {
-    return { name: 'zkSync Era Explorer', baseUrl: 'https://explorer.zksync.io' };
-  }
-  if (network === 'zkSync Era Sepolia') {
-    return { name: 'zkSync Sepolia Explorer', baseUrl: 'https://sepolia.explorer.zksync.io' };
-  }
-  return { name: 'Etherscan', baseUrl: 'https://etherscan.io' };
-}
+import { getNetworkConfig, getExplorerAddressUrl } from '@/lib/networks';
 
 export default function ReceiveTab() {
-  const { account, network } = useWeb3();
+  const { account, chainId } = useWeb3();
   const [copied, setCopied] = useState(false);
   const [snapStatus, setSnapStatus] = useState("");
 
@@ -31,7 +16,9 @@ export default function ReceiveTab() {
     return <WalletRequiredPrompt message="Please connect your MetaMask wallet to view your receive details." />;
   }
 
-  const explorer = getExplorerInfo(network);
+  const netCfg = getNetworkConfig(chainId);
+  const explorerName = netCfg ? netCfg.explorerName : 'Etherscan';
+  const explorerAddressUrl = getExplorerAddressUrl(chainId, account);
 
   const handleCopy = async () => {
     try {
@@ -169,7 +156,7 @@ export default function ReceiveTab() {
 
       {/* BLOCK EXPLORER LINK */}
       <a 
-        href={`${explorer.baseUrl}/address/${account}`} 
+        href={explorerAddressUrl} 
         target="_blank" 
         rel="noopener noreferrer"
         style={{
@@ -183,7 +170,7 @@ export default function ReceiveTab() {
           fontWeight: '500'
         }}
       >
-        View on {explorer.name}
+        View on {explorerName}
         <ExternalLink size={14} />
       </a>
 
