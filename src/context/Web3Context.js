@@ -55,6 +55,18 @@ const contractABI = [
         name: "nominees",
         type: "address[]",
       },
+      {
+        indexed: false,
+        internalType: "uint256",
+        name: "inactivityPeriod",
+        type: "uint256",
+      },
+      {
+        indexed: false,
+        internalType: "uint256",
+        name: "gracePeriod",
+        type: "uint256",
+      },
     ],
     name: "NomineesUpdated",
     type: "event",
@@ -74,8 +86,34 @@ const contractABI = [
     type: "function",
   },
   {
+    inputs: [
+      { internalType: "address[]", name: "_nominees", type: "address[]" },
+      {
+        internalType: "uint256",
+        name: "_inactivityPeriod",
+        type: "uint256",
+      },
+      {
+        internalType: "uint256",
+        name: "_gracePeriod",
+        type: "uint256",
+      },
+    ],
+    name: "setNomineesAndPeriods",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
     inputs: [],
     name: "updateActivity",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "cancelInheritance",
     outputs: [],
     stateMutability: "nonpayable",
     type: "function",
@@ -89,9 +127,51 @@ const contractABI = [
   },
   {
     inputs: [],
-    name: "checkAndTransfer",
+    name: "claimShare",
     outputs: [],
     stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "uint256", name: "round", type: "uint256" }],
+    name: "retryFailedWithdrawal",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "pause",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "unpause",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "paused",
+    outputs: [{ internalType: "bool", name: "", type: "bool" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "getInheritanceState",
+    outputs: [{ internalType: "uint8", name: "", type: "uint8" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [],
+    name: "getGracePeriod",
+    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
+    stateMutability: "view",
     type: "function",
   },
   {
@@ -362,7 +442,7 @@ export function Web3Provider({ children }) {
     }
   };
 
-  // Trigger inheritance payout when inactivity period has elapsed
+  // Trigger pull-based inheritance claim for the connected nominee
   const claimInheritanceOnChain = async () => {
     if (!contractInstance || !account) {
       throw new Error("Wallet not connected");
@@ -370,7 +450,7 @@ export function Web3Provider({ children }) {
     setLoading(true);
     try {
       const result = await contractInstance.methods
-        .checkAndTransfer()
+        .claimShare()
         .send({ from: account });
       await refreshData(web3Instance, account, contractInstance);
       return result;
