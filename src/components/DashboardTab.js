@@ -2,16 +2,36 @@
 
 import React, { useEffect, useState } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
-import { ShieldCheck, ShieldAlert, Zap, Clock, Coins, Compass } from 'lucide-react';
+import { getExplorerTxUrl } from '@/lib/networks';
+import {
+  ShieldCheck,
+  ShieldAlert,
+  Zap,
+  Clock,
+  Coins,
+  Compass,
+  ArrowUpRight,
+  ArrowDownLeft,
+  RefreshCw,
+  ExternalLink,
+  History
+} from 'lucide-react';
+import Web3 from 'web3';
 
 export default function DashboardTab() {
   const {
     account,
     balance,
     contractBalance,
+    chainId,
+    nativeSymbol,
     lastActivity,
     inactivityPeriod,
     contractAddress,
+    transactions,
+    txLoading,
+    txWarning,
+    refreshTransactions,
     connectWallet,
     updateActivityOnChain,
     claimInheritanceOnChain,
@@ -143,7 +163,7 @@ export default function DashboardTab() {
                   </span>
                   <h3 style={{ fontSize: '1.8rem', margin: '8px 0 0 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <Coins size={28} color="var(--color-primary)" />
-                    {balance} ETH
+                    {balance} {nativeSymbol}
                   </h3>
                 </div>
                 <div style={{
@@ -172,7 +192,7 @@ export default function DashboardTab() {
                   </span>
                   <h3 style={{ fontSize: '1.8rem', margin: '8px 0 0 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <ShieldCheck size={28} color="var(--color-secondary)" />
-                    {contractBalance} ETH
+                    {contractBalance} {nativeSymbol}
                   </h3>
                 </div>
                 <div style={{
@@ -289,6 +309,145 @@ export default function DashboardTab() {
                 {loading ? "Ping in progress..." : "Verify Activity (Ping)"}
               </button>
             </div>
+          </div>
+
+          {/* TRANSACTION HISTORY */}
+          <div className="glass-panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
+              <div>
+                <h3 style={{ fontSize: '1.35rem', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <History size={20} color="var(--color-secondary)" />
+                  Transaction History
+                </h3>
+                <p style={{ color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+                  Incoming and outgoing transfers with status, gas fees, and explorer links.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={refreshTransactions}
+                disabled={txLoading}
+                style={{ padding: '8px 14px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <RefreshCw size={14} />
+                {txLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            {txWarning && (
+              <div style={{
+                marginBottom: '1rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '10px',
+                background: 'rgba(245, 158, 11, 0.08)',
+                border: '1px solid rgba(245, 158, 11, 0.2)',
+                color: '#fde68a',
+                fontSize: '12px'
+              }}>
+                {txWarning}
+              </div>
+            )}
+
+            {transactions.length === 0 ? (
+              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '14px', background: 'rgba(255,255,255,0.02)', borderRadius: '14px' }}>
+                {txLoading ? "Loading transactions..." : "No transactions found for this account on the active network."}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {transactions.map((tx) => {
+                  const isIncoming = tx.direction === 'IN';
+                  const amountEth = tx.valueWei
+                    ? parseFloat(Web3.utils.fromWei(tx.valueWei.toString(), 'ether')).toFixed(4)
+                    : '0.0000';
+                  const gasFeeEth = tx.gasFeeWei && tx.gasFeeWei !== '0'
+                    ? parseFloat(Web3.utils.fromWei(tx.gasFeeWei.toString(), 'ether')).toFixed(6)
+                    : '0';
+
+                  return (
+                    <div
+                      key={tx.hash}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '12px',
+                        padding: '14px 16px',
+                        borderRadius: '14px',
+                        background: 'rgba(255, 255, 255, 0.025)',
+                        border: '1px solid rgba(255, 255, 255, 0.06)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '10px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: isIncoming ? 'rgba(16, 185, 129, 0.12)' : 'rgba(168, 85, 247, 0.12)',
+                          color: isIncoming ? 'var(--color-success)' : 'var(--color-primary)'
+                        }}>
+                          {isIncoming ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+                        </div>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: '600', fontSize: '14px', color: 'white' }}>
+                              {tx.direction} • {tx.method || 'Transfer'}
+                            </span>
+                            <span style={{
+                              fontSize: '11px',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              fontWeight: '600',
+                              textTransform: 'uppercase',
+                              background: tx.status === 'confirmed'
+                                ? 'rgba(16, 185, 129, 0.12)'
+                                : tx.status === 'failed'
+                                  ? 'rgba(239, 68, 68, 0.12)'
+                                  : 'rgba(245, 158, 11, 0.12)',
+                              color: tx.status === 'confirmed'
+                                ? 'var(--color-success)'
+                                : tx.status === 'failed'
+                                  ? 'var(--color-danger)'
+                                  : '#fbbf24'
+                            }}>
+                              {tx.status}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontFamily: 'monospace', marginTop: '4px' }}>
+                            {tx.hash.substring(0, 10)}...{tx.hash.substring(tx.hash.length - 8)}
+                            {tx.timestamp ? ` • ${formatTimestamp(tx.timestamp)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: '700', fontSize: '14px', color: isIncoming ? 'var(--color-success)' : 'white' }}>
+                            {isIncoming ? '+' : '-'}{amountEth} {nativeSymbol}
+                          </div>
+                          <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                            Gas: {gasFeeEth} {nativeSymbol}
+                          </div>
+                        </div>
+                        <a
+                          href={getExplorerTxUrl(chainId, tx.hash)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="View on block explorer"
+                          style={{ color: 'var(--color-secondary)', display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          <ExternalLink size={16} />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </>
       )}

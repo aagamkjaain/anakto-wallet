@@ -2,6 +2,12 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import Web3 from 'web3';
+import {
+  getNetworkConfig,
+  isSupportedNetwork,
+  getNativeSymbol,
+  formatWeb3Error,
+} from '@/lib/networks';
 
 const Web3Context = createContext();
 
@@ -215,6 +221,7 @@ export function Web3Provider({ children }) {
   const [account, setAccount] = useState(null);
   const [balance, setBalance] = useState("0");
   const [contractBalance, setContractBalance] = useState("0");
+  const [chainId, setChainId] = useState(null);
   const [network, setNetwork] = useState("");
   const [loading, setLoading] = useState(false);
   const [web3Instance, setWeb3Instance] = useState(null);
@@ -226,15 +233,24 @@ export function Web3Provider({ children }) {
   const [lastActivity, setLastActivity] = useState(0);
   const [contractOwner, setContractOwner] = useState("");
 
+  // Transaction history state
+  const [transactions, setTransactions] = useState([]);
+  const [txLoading, setTxLoading] = useState(false);
+  const [txWarning, setTxWarning] = useState("");
+
   // Database limits state
   const [limits, setLimits] = useState({ lowerLimit: null, upperLimit: null });
   const [error, setError] = useState(null);
+
+  const networkMismatch = Boolean(chainId && !isSupportedNetwork(chainId));
+  const nativeSymbol = getNativeSymbol(chainId);
 
   // Disconnect function
   const disconnectWallet = useCallback(() => {
     setAccount(null);
     setBalance("0");
     setContractBalance("0");
+    setChainId(null);
     setNetwork("");
     setWeb3Instance(null);
     setContractInstance(null);
@@ -242,6 +258,8 @@ export function Web3Provider({ children }) {
     setInactivityPeriod(0);
     setLastActivity(0);
     setContractOwner("");
+    setTransactions([]);
+    setTxWarning("");
     setLimits({ lowerLimit: null, upperLimit: null });
     setError(null);
     if (typeof window !== 'undefined') {
@@ -265,6 +283,69 @@ export function Web3Provider({ children }) {
     }
   }, []);
 
+  // Fetch and merge transaction history (explorer + local session txs)
+  const refreshTransactions = useCallback(async (userAddress, activeChainId) => {
+    if (!userAddress || !activeChainId) return;
+    setTxLoading(true);
+    setTxWarning("");
+    const storageKey = `anakto_tx_history_${activeChainId}_${userAddress.toLowerCase()}`;
+    let localTxs = [];
+    if (typeof window !== 'undefined') {
+      try {
+        localTxs = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      } catch {
+        localTxs = [];
+      }
+    }
+
+    try {
+      const res = await fetch(
+        `/api/transactions?address=${encodeURIComponent(userAddress)}&chainId=${activeChainId}`
+      );
+      const data = await res.json();
+      const remoteTxs = Array.isArray(data.transactions) ? data.transactions : [];
+      if (data.warning) {
+        setTxWarning(data.warning);
+      }
+
+      const byHash = new Map();
+      for (const tx of [...localTxs, ...remoteTxs]) {
+        if (tx?.hash && !byHash.has(tx.hash.toLowerCase())) {
+          byHash.set(tx.hash.toLowerCase(), tx);
+        }
+      }
+      const merged = Array.from(byHash.values()).sort(
+        (a, b) => (b.timestamp || 0) - (a.timestamp || 0)
+      );
+      setTransactions(merged);
+    } catch (err) {
+      console.error("Failed to fetch transaction history:", err);
+      setTransactions(localTxs);
+      setTxWarning("Unable to reach block explorer API; showing local session transactions.");
+    } finally {
+      setTxLoading(false);
+    }
+  }, []);
+
+  const recordLocalTransaction = useCallback((userAddress, activeChainId, txEntry) => {
+    if (typeof window === 'undefined' || !userAddress || !activeChainId || !txEntry?.hash) return;
+    const storageKey = `anakto_tx_history_${activeChainId}_${userAddress.toLowerCase()}`;
+    try {
+      const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      const filtered = existing.filter(
+        (item) => item.hash?.toLowerCase() !== txEntry.hash.toLowerCase()
+      );
+      const updated = [txEntry, ...filtered].slice(0, 25);
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+      setTransactions((prev) => {
+        const rest = prev.filter((item) => item.hash?.toLowerCase() !== txEntry.hash.toLowerCase());
+        return [txEntry, ...rest];
+      });
+    } catch (e) {
+      console.error("Failed to cache local transaction:", e);
+    }
+  }, []);
+
   // Refresh balance & contract data
   const refreshData = useCallback(async (web3Obj, userAddress, contractObj) => {
     if (!web3Obj || !userAddress) return;
@@ -280,16 +361,12 @@ export function Web3Provider({ children }) {
       const contractBalEth = web3Obj.utils.fromWei(contractBalWei, "ether");
       setContractBalance(parseFloat(contractBalEth).toFixed(4));
 
-      // 3. Get network name
-      const chainId = await web3Obj.eth.getChainId();
-      let netName = "Unknown Network";
-      if (chainId === 1n || chainId === 1) netName = "Ethereum Mainnet";
-      else if (chainId === 5n || chainId === 5) netName = "Goerli Testnet";
-      else if (chainId === 11155111n || chainId === 11155111) netName = "Sepolia Testnet";
-      else if (chainId === 324n || chainId === 324) netName = "zkSync Era Mainnet";
-      else if (chainId === 300n || chainId === 300) netName = "zkSync Era Sepolia";
-      else netName = `Chain ID: ${chainId}`;
-      setNetwork(netName);
+      // 3. Get network name & chainId
+      const rawChainId = await web3Obj.eth.getChainId();
+      const numericChainId = Number(rawChainId);
+      setChainId(numericChainId);
+      const netCfg = getNetworkConfig(numericChainId);
+      setNetwork(netCfg ? netCfg.name : `Unsupported Chain (${numericChainId})`);
 
       // 4. Read contract variables if contract is initialized
       const activeContract = contractObj || contractInstance;
@@ -310,15 +387,17 @@ export function Web3Provider({ children }) {
           console.error("Error reading from contract. Is it deployed on this chain?", contractErr);
         }
       }
+
+      refreshTransactions(userAddress, numericChainId);
     } catch (error) {
       console.error("Failed to refresh Web3 data:", error);
     }
-  }, [contractInstance]);
+  }, [contractInstance, refreshTransactions]);
 
   // Connect wallet function
   const connectWallet = useCallback(async () => {
     if (typeof window === "undefined" || !window.ethereum) {
-      alert("MetaMask is not installed. Please install MetaMask to use Anakto Wallet.");
+      setError("MetaMask is not installed. Please install MetaMask to use Anakto Wallet.");
       return;
     }
 
@@ -332,6 +411,10 @@ export function Web3Provider({ children }) {
         method: "eth_requestAccounts",
       });
 
+      if (!accounts || accounts.length === 0) {
+        throw new Error("No wallet accounts returned. Please unlock MetaMask.");
+      }
+
       const userAddress = accounts[0];
       setAccount(userAddress);
 
@@ -344,15 +427,59 @@ export function Web3Provider({ children }) {
       localStorage.setItem('wallet_connected', 'true');
     } catch (err) {
       console.error("Failed to connect wallet:", err);
-      if (err && err.code === 4001) {
-        setError("Connection request was rejected in MetaMask.");
-      } else {
-        setError(err?.message || "Failed to connect wallet.");
-      }
+      setError(formatWeb3Error(err, "Failed to connect wallet."));
     } finally {
       setLoading(false);
     }
   }, [refreshData, fetchDbLimits]);
+
+  // Switch active EVM network in MetaMask
+  const switchNetwork = useCallback(async (targetChainId) => {
+    if (typeof window === "undefined" || !window.ethereum) {
+      setError("MetaMask is not installed.");
+      return false;
+    }
+    const net = getNetworkConfig(targetChainId);
+    if (!net) {
+      setError(`Unsupported target chain ID: ${targetChainId}`);
+      return false;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      await window.ethereum.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: net.chainIdHex }],
+      });
+      return true;
+    } catch (err) {
+      if (err?.code === 4902) {
+        try {
+          await window.ethereum.request({
+            method: 'wallet_addEthereumChain',
+            params: [
+              {
+                chainId: net.chainIdHex,
+                chainName: net.name,
+                nativeCurrency: net.nativeCurrency,
+                rpcUrls: net.rpcUrls,
+                blockExplorerUrls: [net.explorerUrl],
+              },
+            ],
+          });
+          return true;
+        } catch (addErr) {
+          setError(formatWeb3Error(addErr, `Failed to add ${net.name}.`));
+          return false;
+        }
+      }
+      setError(formatWeb3Error(err, `Failed to switch to ${net.name}.`));
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // Auto connect if previously approved
   useEffect(() => {
@@ -393,7 +520,13 @@ export function Web3Provider({ children }) {
       };
 
       const handleChainChanged = () => {
-        window.location.reload();
+        if (account) {
+          const web3 = new Web3(window.ethereum);
+          setWeb3Instance(web3);
+          const contract = new web3.eth.Contract(contractABI, contractAddress);
+          setContractInstance(contract);
+          refreshData(web3, account, contract);
+        }
       };
 
       window.ethereum.on('accountsChanged', handleAccountsChanged);
@@ -504,6 +637,29 @@ export function Web3Provider({ children }) {
     }
   };
 
+  // Estimate gas for ETH/POL transfer preview
+  const estimateTransferGas = useCallback(async (toAddress, amountEth, toContract = false) => {
+    if (!web3Instance || !account) {
+      throw new Error("Wallet not connected");
+    }
+    const target = toContract ? contractAddress : toAddress;
+    if (!web3Instance.utils.isAddress(target)) {
+      throw new Error("Invalid recipient Ethereum address");
+    }
+    const valueWei = web3Instance.utils.toWei(amountEth.toString(), 'ether');
+    const [gasLimit, gasPrice] = await Promise.all([
+      web3Instance.eth.estimateGas({ from: account, to: target, value: valueWei }),
+      web3Instance.eth.getGasPrice(),
+    ]);
+    const feeWei = BigInt(gasLimit) * BigInt(gasPrice);
+    const estimatedFeeEth = web3Instance.utils.fromWei(feeWei.toString(), 'ether');
+    return {
+      gasLimit: gasLimit.toString(),
+      gasPriceWei: gasPrice.toString(),
+      estimatedFeeEth: parseFloat(estimatedFeeEth).toFixed(6),
+    };
+  }, [web3Instance, account]);
+
   // Send ETH
   const sendEth = async (toAddress, amountEth, toContract = false) => {
     if (!web3Instance || !account) {
@@ -522,8 +678,27 @@ export function Web3Provider({ children }) {
         value: amountWei
       };
       const tx = await web3Instance.eth.sendTransaction(txConfig);
+      const txHash = tx.transactionHash || tx.hash;
+      const gasUsed = BigInt(tx.gasUsed || 0);
+      const effectiveGasPrice = BigInt(tx.effectiveGasPrice || 0);
+      const gasFeeWei = (gasUsed * effectiveGasPrice).toString();
+
+      recordLocalTransaction(account, chainId, {
+        hash: txHash,
+        from: account,
+        to: target,
+        valueWei: amountWei.toString(),
+        gasFeeWei,
+        status: tx.status === false || tx.status === 0n ? 'failed' : 'confirmed',
+        timestamp: Math.floor(Date.now() / 1000),
+        direction: 'OUT',
+        method: toContract ? 'Contract Deposit' : 'Transfer',
+      });
+
       await refreshData(web3Instance, account, contractInstance);
       return tx;
+    } catch (err) {
+      throw new Error(formatWeb3Error(err, "Transaction failed."));
     } finally {
       setLoading(false);
     }
@@ -534,24 +709,33 @@ export function Web3Provider({ children }) {
       account,
       balance,
       contractBalance,
+      chainId,
       network,
+      networkMismatch,
+      nativeSymbol,
       loading,
       nominees,
       inactivityPeriod,
       lastActivity,
       contractOwner,
       limits,
+      transactions,
+      txLoading,
+      txWarning,
       error,
       setError,
       contractAddress,
       connectWallet,
       disconnectWallet,
+      switchNetwork,
       refreshData: () => refreshData(web3Instance, account, contractInstance),
+      refreshTransactions: () => refreshTransactions(account, chainId),
       setNomineesOnChain,
       updateActivityOnChain,
       claimInheritanceOnChain,
       withdrawFromContract,
       setLimitsInDb,
+      estimateTransferGas,
       sendEth
     }}>
       {children}

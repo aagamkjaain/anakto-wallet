@@ -11,7 +11,8 @@ import {
   Info, 
   LogOut, 
   Wallet,
-  Globe
+  Globe,
+  AlertTriangle
 } from 'lucide-react';
 
 // Import Tab Components
@@ -23,7 +24,15 @@ import BeneficiaryTab from '@/components/BeneficiaryTab';
 import AboutTab from '@/components/AboutTab';
 
 export default function Home() {
-  const { account, network, connectWallet, disconnectWallet } = useWeb3();
+  const {
+    account,
+    network,
+    networkMismatch,
+    connectWallet,
+    disconnectWallet,
+    switchNetwork,
+    loading
+  } = useWeb3();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isLoggedOut, setIsLoggedOut] = useState(false);
 
@@ -245,10 +254,10 @@ export default function Home() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
             {account && (
-              <div className="status-badge">
-                <Globe size={14} color="var(--color-text-secondary)" />
+              <div className="status-badge" style={networkMismatch ? { borderColor: 'rgba(245, 158, 11, 0.4)' } : undefined}>
+                <Globe size={14} color={networkMismatch ? '#fbbf24' : 'var(--color-text-secondary)'} />
                 <span>{network || "Ethereum"}</span>
-                <span className="status-dot active"></span>
+                <span className={`status-dot ${networkMismatch ? '' : 'active'}`} style={networkMismatch ? { backgroundColor: '#fbbf24' } : undefined}></span>
               </div>
             )}
             
@@ -275,6 +284,49 @@ export default function Home() {
             )}
           </div>
         </header>
+
+        {/* NETWORK MISMATCH BANNER */}
+        {account && networkMismatch && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            padding: '1rem 1.25rem',
+            borderRadius: '16px',
+            background: 'rgba(245, 158, 11, 0.1)',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            color: '#fde68a'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}>
+              <AlertTriangle size={18} color="#fbbf24" style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Network Mismatch:</strong> {network} is not a supported network. Switch to a supported testnet:
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => switchNetwork(11155111)}
+                disabled={loading}
+                style={{ padding: '8px 14px', fontSize: '13px' }}
+              >
+                Switch to Sepolia
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => switchNetwork(80002)}
+                disabled={loading}
+                style={{ padding: '8px 14px', fontSize: '13px' }}
+              >
+                Switch to Polygon Amoy
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* TAB VIEWS */}
         <div style={{ flex: 1 }}>
