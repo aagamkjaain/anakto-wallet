@@ -14,6 +14,7 @@ export default function DashboardTab() {
     contractAddress,
     connectWallet,
     updateActivityOnChain,
+    claimInheritanceOnChain,
     loading,
     error
   } = useWeb3();
@@ -63,6 +64,27 @@ export default function DashboardTab() {
     } catch (e) {
       alert("Failed to update activity: " + e.message);
     }
+  };
+
+  const handleClaim = async () => {
+    try {
+      await claimInheritanceOnChain();
+      alert("Inheritance funds distributed to configured nominees!");
+    } catch (e) {
+      alert("Failed to claim inheritance: " + e.message);
+    }
+  };
+
+  const formatPeriod = (seconds) => {
+    if (!seconds) return "Not configured";
+    const days = seconds / (24 * 3600);
+    if (days >= 30) {
+      return `${(days / 30).toFixed(1)} Months`;
+    }
+    if (days >= 1) {
+      return `${days.toFixed(1)} Days`;
+    }
+    return `${Math.max(1, Math.round(seconds / 3600))} Hours`;
   };
 
   const formatTimestamp = (sec) => {
@@ -228,7 +250,7 @@ export default function DashboardTab() {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--color-text-muted)' }}>
                   <span>Last Activity: {formatTimestamp(lastActivity)}</span>
-                  <span>Inactivity Limit: {Math.round(inactivityPeriod / (30 * 24 * 3600))} Months</span>
+                  <span>Inactivity Limit: {formatPeriod(inactivityPeriod)}</span>
                 </div>
               </div>
             ) : (
@@ -239,8 +261,18 @@ export default function DashboardTab() {
               </div>
             )}
 
-            {/* PING BUTTON */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            {/* PING / CLAIM BUTTONS */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
+              {isTriggered && parseFloat(contractBalance) > 0 && (
+                <button
+                  className="btn-secondary"
+                  onClick={handleClaim}
+                  disabled={loading}
+                  style={{ minWidth: '200px', justifyContent: 'center' }}
+                >
+                  {loading ? "Processing..." : "Claim Inheritance Funds"}
+                </button>
+              )}
               <button 
                 className="btn-primary" 
                 onClick={handlePing}

@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
-import { Sliders, Shield, Info } from 'lucide-react';
+import { Sliders, Shield } from 'lucide-react';
+import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
 
 export default function LimitsTab() {
   const { account, limits, setLimitsInDb, loading } = useWeb3();
@@ -21,13 +22,7 @@ export default function LimitsTab() {
   }, [limits]);
 
   if (!account) {
-    return (
-      <div className="glass-panel text-center" style={{ padding: '3rem 2rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '16px', color: 'var(--color-text-secondary)' }}>
-          Please connect your MetaMask wallet to view and manage spending limits.
-        </p>
-      </div>
-    );
+    return <WalletRequiredPrompt message="Please connect your MetaMask wallet to view and manage spending limits." />;
   }
 
   const handleSubmit = async (e) => {

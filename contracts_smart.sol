@@ -8,9 +8,12 @@ contract DeadMansSwitchWallet {
     uint256 public lastActivity;
     mapping(address => bool) public isNominee;
 
+    uint256 private locked = 1;
+
     event NomineesUpdated(address[] nominees);
     event FundsTransferred(address[] nominees, uint256 amountPerNominee);
     event ActivityUpdated(uint256 timestamp);
+    event OwnerWithdrawn(address indexed owner, uint256 amount);
 
     constructor() {
         owner = msg.sender;
@@ -23,21 +26,35 @@ contract DeadMansSwitchWallet {
         _;
     }
 
+    modifier nonReentrant() {
+        require(locked == 1, "ReentrancyGuard: reentrant call");
+        locked = 2;
+        _;
+        locked = 1;
+    }
+
     function setNomineesAndPeriod(address[] memory _nominees, uint256 _inactivityPeriod) external onlyOwner {
         require(_nominees.length >= 1 && _nominees.length <= 5, "Nominees must be 1-5");
         require(_inactivityPeriod > 0, "Inactivity period must be positive");
-        
-        for (uint i = 0; i < nominees.length; i++) {
+
+        for (uint256 i = 0; i < _nominees.length; i++) {
+            require(_nominees[i] != address(0), "Invalid nominee address");
+            for (uint256 j = i + 1; j < _nominees.length; j++) {
+                require(_nominees[i] != _nominees[j], "Duplicate nominee address");
+            }
+        }
+
+        for (uint256 i = 0; i < nominees.length; i++) {
             isNominee[nominees[i]] = false;
         }
-        
+
         nominees = _nominees;
         inactivityPeriod = _inactivityPeriod;
-        
-        for (uint i = 0; i < _nominees.length; i++) {
+
+        for (uint256 i = 0; i < _nominees.length; i++) {
             isNominee[_nominees[i]] = true;
         }
-        
+
         emit NomineesUpdated(_nominees);
         updateActivity();
     }
@@ -47,15 +64,35 @@ contract DeadMansSwitchWallet {
         emit ActivityUpdated(lastActivity);
     }
 
-    function checkAndTransfer() external {
+    function withdraw(uint256 amount) external onlyOwner nonReentrant {
+        require(amount > 0, "Amount must be positive");
+        require(address(this).balance >= amount, "Insufficient contract balance");
+
+        updateActivity();
+
+        (bool success, ) = payable(owner).call{value: amount}("");
+        require(success, "Withdrawal failed");
+
+        emit OwnerWithdrawn(owner, amount);
+    }
+
+    function checkAndTransfer() external nonReentrant {
+        require(nominees.length > 0, "No nominees configured");
         require(block.timestamp >= lastActivity + inactivityPeriod, "User still active");
-        require(address(this).balance > 0, "No funds to transfer");
-        
-        uint256 amountPerNominee = address(this).balance / nominees.length;
-        for (uint i = 0; i < nominees.length; i++) {
-            payable(nominees[i]).transfer(amountPerNominee);
+
+        uint256 totalBalance = address(this).balance;
+        require(totalBalance > 0, "No funds to transfer");
+
+        uint256 count = nominees.length;
+        uint256 amountPerNominee = totalBalance / count;
+        uint256 remainder = totalBalance % count;
+
+        for (uint256 i = 0; i < count; i++) {
+            uint256 payout = amountPerNominee + (i == count - 1 ? remainder : 0);
+            (bool success, ) = payable(nominees[i]).call{value: payout}("");
+            require(success, "Transfer to nominee failed");
         }
-        
+
         emit FundsTransferred(nominees, amountPerNominee);
     }
 

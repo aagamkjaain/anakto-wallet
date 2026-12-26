@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useWeb3 } from '@/context/Web3Context';
 import { Users, Hourglass, Trash2, Plus, RefreshCw, Heart } from 'lucide-react';
 import Web3 from 'web3';
+import WalletRequiredPrompt from '@/components/WalletRequiredPrompt';
 
 export default function BeneficiaryTab() {
   const { 
@@ -35,13 +36,7 @@ export default function BeneficiaryTab() {
   }, [currentNominees, currentPeriod]);
 
   if (!account) {
-    return (
-      <div className="glass-panel text-center" style={{ padding: '3rem 2rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '16px', color: 'var(--color-text-secondary)' }}>
-          Please connect your MetaMask wallet to configure beneficiaries.
-        </p>
-      </div>
-    );
+    return <WalletRequiredPrompt message="Please connect your MetaMask wallet to configure beneficiaries." />;
   }
 
   const handleAddNominee = () => {
