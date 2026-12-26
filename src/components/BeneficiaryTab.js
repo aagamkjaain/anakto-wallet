@@ -201,6 +201,7 @@ export default function BeneficiaryTab() {
                 </span>
                 <input
                   type="text"
+                  aria-label={`Nominee address ${idx + 1}`}
                   placeholder={`Enter nominee address ${idx + 1}`}
                   value={input}
                   onChange={(e) => handleInputChange(idx, e.target.value)}
@@ -210,6 +211,7 @@ export default function BeneficiaryTab() {
                 />
                 <button
                   type="button"
+                  aria-label={`Remove nominee ${idx + 1}`}
                   onClick={() => handleRemoveNominee(idx)}
                   style={{
                     border: 'none',
